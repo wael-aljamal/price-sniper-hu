@@ -985,7 +985,7 @@
         const price = Number(info.price);
         const isUser = info.source === 'user';
         const date = info.date || state.seedMeta?.snapshotDate || '2026-12-25';
-        const source = isUser ? `User log ${date}` : `GVH Snapshot ${date}`;
+        const source = isUser ? 'User log' : 'GVH Snapshot';
         return {
           kind: 'local',
           store,
@@ -1031,7 +1031,7 @@
       card.innerHTML = `
         <div class="rec-head">
           <div>
-            <div class="rec-eyebrow">Recommended Cheapest Total <span class="rec-ar" dir="rtl" lang="ar">التوصية: الأرخص إجمالاً</span></div>
+            <div class="rec-eyebrow">Shelf Price Recommendation <span class="rec-ar" dir="rtl" lang="ar">التوصية: سعر الرف</span></div>
             <h2 class="rec-title">No verified price found</h2>
           </div>
           <span class="pill pill-dark-warn">No price invented</span>
@@ -1057,7 +1057,7 @@
     card.innerHTML = `
       <div class="rec-head">
         <div>
-          <div class="rec-eyebrow">Recommended Cheapest Total <span class="rec-ar" dir="rtl" lang="ar">التوصية: الأرخص إجمالاً</span></div>
+          <div class="rec-eyebrow">Shelf Price Recommendation <span class="rec-ar" dir="rtl" lang="ar">التوصية: سعر الرف</span></div>
           <div class="rec-best-label">${escHtml(bestKind)}</div>
           <div class="rec-total mono" data-testid="rec-total">${fmtHuf(best.total)}</div>
         </div>
