@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b132b" />
+  <title>Price Sniper HU — ÁrVadász (v1.2)</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-row">
+        <div class="brand">
+          <img src="./icon.svg" alt="Price Sniper HU" />
+          <div>
+            <h1>
+              Price Sniper HU <span style="font-weight:500;opacity:.75;">/ ÁrVadász</span>
+              <span class="hu-flag" aria-hidden="true"><span></span><span></span><span></span></span>
+            </h1>
+            <div class="brand-sub">v1.2 · Price-first Hungary Search · Arabic · English · Hungarian</div>
+          </div>
+        </div>
+        <div class="top-badges">
+          <span class="pill pill-live">AR · EN · HU</span>
+          <span class="pill pill-snap">GVH Snapshot · 2026-12-25</span>
+        </div>
+      </div>
+
+      <form id="main-search-form" class="search-box" autocomplete="off">
+        <input id="main-search-input" type="search" placeholder="Search any product in Arabic, English or Hungarian — حليب، milk، tej، TV، شبشب..." />
+        <button type="submit" class="btn btn-primary">Snipe</button>
+      </form>
+
+      <div class="entry-strip">
+        <button type="button" class="btn btn-ghost" data-drawer="barcode">Scan Barcode</button>
+        <button type="button" class="btn btn-ghost" data-drawer="link">Paste Store Link</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Navigation -->
+    <nav class="nav-tabs" role="tablist">
+      <button class="nav-tab active" data-tab="sniper" role="tab">Search</button>
+      <button class="nav-tab" data-tab="calc" role="tab">Calc</button>
+      <button class="nav-tab" data-tab="basket" role="tab">Basket <span id="basket-count">0</span></button>
+      <button class="nav-tab" data-tab="map" role="tab">Map</button>
+      <button class="nav-tab" data-tab="history" role="tab">History</button>
+    </nav>
+
+    <!-- DRAWER: BARCODE SCANNER -->
+    <section id="drawer-barcode" class="drawer">
+      <div class="card-title">
+        <span>Barcode Lookup &amp; Camera Scanner (EAN-13 / EAN-8 / UPC)</span>
+        <button type="button" class="btn btn-sm" data-close-drawer>Close</button>
+      </div>
+      <div class="input-row" style="margin-bottom:10px;">
+        <input id="barcode-manual-input" type="text" inputmode="numeric" placeholder="Enter EAN/UPC barcode (e.g. 5995000830106 or 3017620422003)" style="flex:1;height:38px;border:1px solid var(--border);border-radius:9px;padding:0 11px;" />
+        <button type="button" class="btn btn-primary btn-sm" id="btn-barcode-lookup" style="height:38px;">Lookup EAN</button>
+        <button type="button" class="btn btn-navy btn-sm" id="btn-camera-scan" style="height:38px;">Start Camera</button>
+        <button type="button" class="btn btn-sm" id="btn-camera-stop" style="height:38px;display:none;">Stop Camera</button>
+      </div>
+      <div id="qr-reader"></div>
+      <div id="barcode-status" class="small-muted" style="margin-bottom:8px;">Checks local 500-product GVH Árfigyelő snapshot (2026-12-25) first, then live Open Food Facts &amp; Open Beauty Facts APIs directly from your device.</div>
+      <div class="chip-row" id="sample-eans">
+        <span class="small-muted" style="align-self:center;font-weight:700;">Try real EANs:</span>
+        <button type="button" class="chip" data-ean="5995000830106">5995000830106 (Caola Hintőpor — GVH 3-store)</button>
+        <button type="button" class="chip" data-ean="8000070020566">8000070020566 (Lavazza Oro 1kg — GVH 3-store)</button>
+        <button type="button" class="chip" data-ean="3017620422003">3017620422003 (Nutella — Live OFF API)</button>
+        <button type="button" class="chip" data-ean="5449000000996">5449000000996 (Coca-Cola — Live OFF API)</button>
+      </div>
+    </section>
+
+    <!-- DRAWER: SHARE / PASTE LINK -->
+    <section id="drawer-link" class="drawer">
+      <div class="card-title">
+        <span>Paste Product Link (Temu / Amazon / eMAG / Alza / Árukereső / Tesco / dm / Rossmann)</span>
+        <button type="button" class="btn btn-sm" data-close-drawer>Close</button>
+      </div>
+      <div class="input-row" style="margin-bottom:8px;">
+        <input id="link-paste-input" type="url" placeholder="Paste any Temu, Amazon, eMAG.hu, Alza.hu, Árukereső, Tesco, dm, or Rossmann URL..." style="flex:1;height:38px;border:1px solid var(--border);border-radius:9px;padding:0 11px;" />
+        <button type="button" class="btn btn-primary btn-sm" id="btn-parse-link" style="height:38px;">Parse &amp; Compare</button>
+      </div>
+      <div class="chip-row">
+        <span class="small-muted" style="align-self:center;font-weight:700;">Sample links:</span>
+        <button type="button" class="chip" data-sample-link="https://www.emag.hu/nutella-mogyorokrem-400g/pd/D12345BBM/">eMAG Nutella 400g</button>
+        <button type="button" class="chip" data-sample-link="https://www.alza.hu/barilla-spaghetti-n5-500g-d789123.htm">Alza Barilla 500g</button>
+        <button type="button" class="chip" data-sample-link="https://www.amazon.de/dp/B09V3KXJPB/sony-wh-1000xm5-bluetooth-headphones">Amazon Sony WH-1000XM5</button>
+        <button type="button" class="chip" data-sample-link="https://www.temu.com/hu/usb-c-fast-charger-65w-gan-2-pack-g-601099512345.html">Temu 65W GaN Charger</button>
+      </div>
+      <div id="link-parse-result" class="small-muted">Parses URL client-side (zero backend), detects weight/pack size, checks GVH snapshot + live Open Food Facts, and generates cross-store Hungarian comparison links.</div>
+    </section>
+
+    <!-- TAB 1: SEARCH — recommendation first, every store price, online breakdown, sources -->
+    <section id="tab-sniper" class="tab-panel active">
+      <div id="recommendation-card" class="card rec-card" style="display:none;"></div>
+      <div id="store-results-section" class="card" style="display:none;"></div>
+      <div id="online-breakdown-section" class="card" style="display:none;"></div>
+      <div id="sources-limits-section" class="card sources-card" style="display:none;">
+        <div class="card-title">
+          <span>Sources &amp; Limits <span class="section-ar" dir="rtl" lang="ar">المصادر والحدود</span></span>
+          <span class="pill pill-dark-snap">Transparent coverage</span>
+        </div>
+        <div class="sources-grid">
+          <div class="source-item">
+            <strong>GVH Árfigyelő official snapshot · 2026-12-25</strong>
+            <p>500 grocery/drugstore entries attributed to the dated GVH snapshot. Twenty-four sampled products were checked against official names and shared-store prices; fidelity of all 500 entries has not been verified. Shelf prices include VAT/ÁFA. The snapshot does <strong>not</strong> cover electronics, fashion, shoes, home appliances or tools. Prices and availability may have changed.</p>
+          </div>
+          <div class="source-item">
+            <strong>Open Food Facts / Open Beauty Facts</strong>
+            <p>Barcode and product metadata only — <strong>no prices</strong>. These are never treated as a price source and never create link-only result cards.</p>
+          </div>
+          <div class="source-item">
+            <strong>eMAG · Alza · Árukereső · Temu · Amazon</strong>
+            <p>No public CORS-open price search API. Marketplace APIs are seller-only; client-side scraping is blocked by CORS/terms. A backend or approved partner/affiliate feed is required for live prices across these stores.</p>
+          </div>
+          <div class="source-item">
+            <strong>SerpApi / Google Shopping · optional backend</strong>
+            <p>The frontend has no API key and makes no SerpApi call. A separate Cloudflare Workers backend deploy pack is prepared but not deployed or connected. It keeps <code>SERPAPI_KEY</code> server-side only; third-party quotas and terms apply. TV, slipper, jacket and phone currently return “No verified price found”.</p>
+          </div>
+          <div class="source-item">
+            <strong>Offline trilingual dictionary</strong>
+            <p>Arabic → English + Hungarian, English → Hungarian, Hungarian accent-insensitive. Whole-word + Hungarian suffix matching, so <code>rizs</code> never matches <code>párizsi</code>. No backend needed for expansion.</p>
+          </div>
+          <div class="source-item">
+            <strong>Local shelf vs online rule estimates</strong>
+            <p>Shelf prices are dated snapshot values and include VAT. Online item prices must be entered by you; shipping, thresholds and delivery estimates are unverified assumptions, not live offers. Online estimates are kept separate from the in-store recommendation. Verify availability and the final checkout total.</p>
+          </div>
+        </div>
+      </div>
+
+      <div id="dashboard-wrap">
+        <div class="kpi-strip">
+          <div class="kpi"><div class="kpi-val mono" id="kpi-products">500</div><div class="kpi-lbl">GVH Árfigyelő Products (2026-12-25)</div></div>
+          <div class="kpi"><div class="kpi-val mono" id="kpi-multistore">294</div><div class="kpi-lbl">Multi-Store Comparisons</div></div>
+          <div class="kpi"><div class="kpi-val mono" id="kpi-shops">117</div><div class="kpi-lbl">Official Budapest Stores</div></div>
+          <div class="kpi"><div class="kpi-val mono" id="kpi-logged">0</div><div class="kpi-lbl">Your Local Price Logs</div></div>
+        </div>
+        <div class="card">
+          <div class="card-title">
+            <span id="catalog-heading">Largest Tracked GVH Snapshot Price Spreads (GVH Árfigyelő · 2026-12-25)</span>
+            <span class="pill pill-dark-snap">GVH Árfigyelő · 2026-12-25</span>
+          </div>
+          <div class="notice">
+            <strong>GVH Source Attribution &amp; Day-1 History Policy:</strong> Catalog prices are dated snapshot values attributed to <a href="https://arfigyelo.gvh.hu/" target="_blank" rel="noopener noreferrer" style="color:var(--blue);font-weight:700;">GVH Árfigyelő (arfigyelo.gvh.hu)</a>, captured on <strong>2026-12-25</strong> (VAT/ÁFA included: 5% / 18% / 27% by HU category — no checkout tax added). Displayed unit prices are recalculated from the price and parsed pack size. <span id="outlier-quarantine-note">Extreme GVH snapshot price outliers (&gt;200% spread or &lt;30% of median) are excluded from Top Spreads and flagged for shelf verification.</span> Price history starts cleanly from <strong>Day 1 (2026-12-25)</strong> with zero invented historical trends. Search any product above for a recommendation-first result with every store price and the online breakdown.
+          </div>
+          <div class="chip-row" id="category-chips"></div>
+          <div id="catalog-results" class="result-grid"></div>
+        </div>
+      </div>
+
+      <!-- Selected Product Deep Comparison Card (opened only on demand) -->
+      <div id="product-detail-card" class="card" style="display:none;"></div>
+    </section>
+
+    <!-- TAB 2: FINAL LANDED COST & UNIT PRICE CALCULATOR -->
+    <section id="tab-calc" class="tab-panel">
+      <div class="card">
+        <div class="card-title">
+          <span>Two Separate Verdicts — Buy in Store Today vs. Online Estimate (Never Combined)</span>
+          <span class="pill pill-dark-mock">Editable Store Rule Estimates · Verify at Checkout</span>
+        </div>
+        <p class="small-muted" style="margin-top:0;">Evaluates each channel independently instead of blending incompatible terms. <strong>Channel 1 (Local Shelf)</strong> reflects Hungarian in-store pricing (VAT/ÁFA included: 5% / 18% / 27% by HU category — no checkout tax added). <strong>Channel 2 (Online Landed)</strong> breaks down item + shipping + optional cross-border checkout tax (default 0%, editable) + min-order gap + delivery days. The user price fields start <strong>empty</strong>. No trial price is presented as real; type your own shelf and online prices to calculate.</p>
+        <div class="chip-row" id="standalone-landed-presets">
+          <span class="small-muted" style="align-self:center;font-weight:700;">Channel Rule Presets (Editable Estimates):</span>
+          <button type="button" class="chip active" data-lpreset="temu">Temu HU (Min ~5,500 Ft, 7–14d)</button>
+          <button type="button" class="chip" data-lpreset="emag">eMAG.hu (Ship ~1,390 Ft, 1–3d)</button>
+          <button type="button" class="chip" data-lpreset="alza">Alza.hu (Ship ~790 Ft, 1–2d)</button>
+          <button type="button" class="chip" data-lpreset="amazon">Amazon.de → HU (0% default tax editable, ~2,400 Ft, 3–6d)</button>
+          <button type="button" class="chip" data-lpreset="hu_grocery">HU Grocery Delivery (Min ~8,000 Ft, ~1,290 Ft)</button>
+        </div>
+        <div id="standalone-landed-mount"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Unit Price (Ft/kg, Ft/L, Ft/db) &amp; Shrinkflation Comparator</span>
+          <span class="pill pill-dark-live">100% Exact Math</span>
+        </div>
+        <p class="small-muted" style="margin-top:0;">Compare two packs on the shelf (e.g. "Akciós 450 g" vs standard "1 kg") to detect shrinkflation and compute exact Ft/kg, Ft/L, or Ft/db.</p>
+        <div class="grid-2">
+          <div style="border:1px solid var(--border);border-radius:12px;padding:12px;background:#fafcff;">
+            <div style="font-weight:800;margin-bottom:8px;">Option A (Shelf Pack 1)</div>
+            <div class="input-row">
+              <div class="field">
+                <label>Price (HUF)</label>
+                <input id="calc-a-price" type="number" value="1199" min="1" />
+              </div>
+              <div class="field">
+                <label>Quantity</label>
+                <input id="calc-a-qty" type="number" value="450" step="any" min="0.001" />
+              </div>
+              <div class="field">
+                <label>Unit</label>
+                <select id="calc-a-unit">
+                  <option value="g" selected>g (grams)</option>
+                  <option value="kg">kg</option>
+                  <option value="ml">ml</option>
+                  <option value="l">L (liters)</option>
+                  <option value="db">db (pieces)</option>
+                </select>
+              </div>
+            </div>
+            <div id="calc-a-out" class="mono" style="margin-top:10px;font-weight:800;font-size:1.05rem;color:var(--navy);"></div>
+          </div>
+
+          <div style="border:1px solid var(--border);border-radius:12px;padding:12px;background:#fafcff;">
+            <div style="font-weight:800;margin-bottom:8px;">Option B (Shelf Pack 2)</div>
+            <div class="input-row">
+              <div class="field">
+                <label>Price (HUF)</label>
+                <input id="calc-b-price" type="number" value="2290" min="1" />
+              </div>
+              <div class="field">
+                <label>Quantity</label>
+                <input id="calc-b-qty" type="number" value="1" step="any" min="0.001" />
+              </div>
+              <div class="field">
+                <label>Unit</label>
+                <select id="calc-b-unit">
+                  <option value="g">g</option>
+                  <option value="kg" selected>kg</option>
+                  <option value="ml">ml</option>
+                  <option value="l">L (liters)</option>
+                  <option value="db">db (pieces)</option>
+                </select>
+              </div>
+            </div>
+            <div id="calc-b-out" class="mono" style="margin-top:10px;font-weight:800;font-size:1.05rem;color:var(--navy);"></div>
+          </div>
+        </div>
+        <div id="calc-verdict-box" style="margin-top:12px;"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: SHOPPING LIST & CHEAPEST BASKET -->
+    <section id="tab-basket" class="tab-panel">
+      <div class="card">
+        <div class="card-title">
+          <span>Shopping List — Cheapest Single-Shop &amp; Split-Shop Basket</span>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm" id="btn-seed-demo-basket">Load Real Sample Basket</button>
+            <button type="button" class="btn btn-sm" id="btn-clear-basket">Clear List</button>
+          </div>
+        </div>
+        <div class="small-muted" style="margin-bottom:10px;">Calculates shop totals strictly from dated <strong>GVH Árfigyelő · 2026-12-25</strong> snapshot prices + your local numeric price logs. Missing store prices are shown explicitly as exact <strong>X/Y items priced</strong> coverage — never guessed.</div>
+        <div id="basket-summary-grid" class="grid-3" style="margin-bottom:14px;"></div>
+        <div id="basket-items-list"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: BUDAPEST SHOP MAP -->
+    <section id="tab-map" class="tab-panel">
+      <div class="card">
+        <div class="card-title">
+          <span>Budapest Shop Map — 117 Official GVH Stores + Distance Sorting</span>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-geo-locate">Near Me (GPS)</button>
+            <button type="button" class="btn btn-sm" id="btn-map-cheapest">Highlight Cheapest Basket Shop</button>
+          </div>
+        </div>
+        <div class="chip-row" id="map-chain-chips"></div>
+        <div class="input-row" style="margin-bottom:10px;">
+          <input id="map-photon-input" type="text" placeholder="Search any Budapest street, district, or mall via live OpenStreetMap Photon API..." style="flex:1;height:36px;border:1px solid var(--border);border-radius:9px;padding:0 10px;font-size:0.86rem;" />
+          <button type="button" class="btn btn-navy btn-sm" id="btn-map-photon" style="height:36px;">Find on Map</button>
+        </div>
+        <div id="map-fallback" class="notice notice-warn" role="status" aria-live="polite" hidden>The interactive map is unavailable because the Leaflet library did not load. This message does not indicate your connection status.</div>
+        <div id="bp-map"></div>
+        <div id="map-nearest-list" style="margin-top:12px;"></div>
+      </div>
+    </section>
+
+    <!-- TAB 5: LOCAL PRICE HISTORY, ALERTS & DATA TRANSPARENCY -->
+    <section id="tab-history" class="tab-panel">
+      <div class="notice notice-ok">
+        <strong>GDPR Privacy-by-Design (v1.1):</strong> Zero accounts, zero servers, zero photo/image uploads, and zero loyalty-card fields. All manual numeric price entries, baskets, and local watchlist targets stay strictly on your device. Price history starts cleanly from <strong>Day 1 (2026-12-25)</strong> with zero invented historical trends.
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">
+            <span>Manual Numeric Price Logger (On-Device Only)</span>
+            <span class="pill pill-dark-user">Local Device Storage</span>
+          </div>
+          <p class="small-muted" style="margin-top:0;">Log a paid HUF number manually (no images or loyalty IDs collected). Your real numeric entries improve Buy/Wait/Ripoff verdicts and Day-1+ price history.</p>
+          <form id="manual-price-form" style="display:flex;flex-direction:column;gap:8px;">
+            <div class="field">
+              <label>Product Name or EAN</label>
+              <input id="log-name" type="text" required placeholder="e.g. Riska ESL tej 2,8% 1 l" />
+            </div>
+            <div class="input-row">
+              <div class="field">
+                <label>Store</label>
+                <select id="log-store">
+                  <option>Lidl</option><option>Aldi</option><option>Tesco</option><option>Spar</option>
+                  <option>Auchan</option><option>Penny</option><option>dm</option><option>Rossmann</option>
+                  <option>eMAG</option><option>Alza</option><option>Temu</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Paid Price (HUF)</label>
+                <input id="log-price" type="number" required min="1" placeholder="399" />
+              </div>
+              <div class="field">
+                <label>Date</label>
+                <input id="log-date" type="date" />
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary">Save Paid Price Locally</button>
+          </form>
+          <div id="logged-prices-list" style="margin-top:12px;"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>Local Target Price Watchlist</span>
+            <span class="pill pill-dark-mock">Local Check (Backend Needed for 24/7 Push)</span>
+          </div>
+          <div id="alerts-list"></div>
+          <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;" />
+          <div class="card-title" style="margin-bottom:6px;">
+            <span>Local Data Backup &amp; Restore</span>
+          </div>
+          <p class="small-muted" style="margin:0 0 8px;">Export your local basket, numeric price logs, and target alerts as plain JSON. To restore, paste the JSON contents below; processing stays on this device.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm" id="btn-export-data">Export Local JSON Backup</button>
+            <details>
+              <summary class="btn btn-sm" style="cursor:pointer;min-height:40px;">Restore from pasted JSON</summary>
+              <label for="import-data-text" class="small-muted" style="display:block;margin-top:8px;">Paste backup JSON</label>
+              <textarea id="import-data-text" rows="5" style="width:100%;min-height:100px;max-width:100%;" placeholder="Paste backup JSON here"></textarea>
+              <button type="button" class="btn btn-sm" id="btn-import-data">Validate and restore</button>
+            </details>
+          </div>
+        </div>
+      </div>
+
+      <!-- Full Transparency Card -->
+      <div class="card">
+        <div class="card-title">
+          <span>v1.1 Data Attribution &amp; Transparency Matrix</span>
+          <span class="pill pill-dark-live">Zero Fake Data · Zero Backend</span>
+        </div>
+        <div style="overflow-x:auto;">
+        <table class="store-table">
+          <thead>
+            <tr><th>Feature / Source</th><th>Status in v1.1</th><th>Technical &amp; Legal Details</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>GVH Árfigyelő Catalog (500 Products)</strong></td>
+              <td><span class="pill pill-dark-snap">GVH SNAPSHOT · 2026-12-25</span></td>
+              <td>Dated snapshot values attributed to <a href="https://arfigyelo.gvh.hu/" target="_blank" rel="noopener noreferrer">arfigyelo.gvh.hu</a>, captured 2026-12-25 (VAT/ÁFA included: 5% / 18% / 27% by HU category — no checkout tax added). Spot checks of 24 sampled products matched the official API for names and shared-store prices; full 500-record source fidelity remains unverified. Extreme price outliers (&gt;200% spread or &lt;30% of median) are excluded from Top Spreads and flagged for shelf verification; their cause is unverified. The catalog is a static snapshot; native refresh is not yet integrated into the frontend.</td>
+            </tr>
+            <tr>
+              <td><strong>Price History Tracking</strong></td>
+              <td><span class="pill pill-dark-user">DAY-1 START (2026-12-25)</span></td>
+              <td>Starts from Day 1 (2026-12-25) with dated GVH snapshot numbers + manual numeric logs only. Zero invented historical curves.</td>
+            </tr>
+            <tr>
+              <td><strong>Open Food Facts &amp; Open Beauty Facts</strong></td>
+              <td><span class="pill pill-dark-live">REAL LIVE API</span></td>
+              <td>Direct browser CORS calls (<code>search.openfoodfacts.org</code>, <code>world.openfoodfacts.org/api/v2</code>, <code>world.openbeautyfacts.org/api/v2</code>). Free, no key.</td>
+            </tr>
+            <tr>
+              <td><strong>117 Budapest Stores + Live Map Search</strong></td>
+              <td><span class="pill pill-dark-live">OFFICIAL GVH + LIVE OSM</span></td>
+              <td>Official GVH Budapest store coordinates + Leaflet OpenStreetMap tiles + live CORS-open Komoot Photon search + browser GPS distance sorting.</td>
+            </tr>
+            <tr>
+              <td><strong>11-Channel Store Links</strong></td>
+              <td><span class="pill pill-dark-live">DIRECT LIVE LINKS</span></td>
+              <td>External store links for Tesco, Lidl, Aldi, Spar, Auchan, dm, Rossmann, eMAG, Alza, Árukereső, and Temu. ALDI opens its homepage and SPAR opens a general Wolt search, rather than a product-specific result. Zero fake prices for unpriced stores.</td>
+            </tr>
+            <tr>
+              <td><strong>Final Landed Cost &amp; Local vs. Online Verdict</strong></td>
+              <td><span class="pill pill-dark-mock">EDITABLE RULE ESTIMATES</span></td>
+              <td>Two separate channel verdicts (Local Shelf vs. Online Landed) with zero blended claims. Local prices include HU 5%/18%/27% VAT/ÁFA with zero checkout tax added; online cross-border tax defaults to 0% (editable) with official shipping/terms links.</td>
+            </tr>
+            <tr>
+              <td><strong>Barcode Scanner, Link Parser, Unit Calc &amp; Basket</strong></td>
+              <td><span class="pill pill-dark-user">100% ON-DEVICE</span></td>
+              <td><code>html5-qrcode</code> camera scanner, URL slug/size parser, Ft/kg/L/db shrinkflation math, single-shop &amp; split-shop basket with exact <strong>X/Y items priced</strong> coverage.</td>
+            </tr>
+            <tr>
+              <td><strong>Offline &amp; PWA Install Scope</strong></td>
+              <td><span class="pill pill-dark-snap">APP SHELL OFFLINE · LIVE FEEDS NEED NET</span></td>
+              <td>Service worker caches the app shell, 500-product GVH snapshot, 117 Budapest stores, manifest and 192/512 PNG icons for offline use. Live Open Food Facts, Open Beauty Facts, camera-scanner library, Leaflet map library and tiles, Photon map search and external store links require an internet connection.</td>
+            </tr>
+            <tr>
+              <td><strong>Store Search &amp; Shipping Links</strong></td>
+              <td><span class="pill pill-dark-snap">EXTERNAL LINKS · VERIFY ON SITE</span></td>
+              <td>Tesco and Rossmann search links; Penny site, ALDI homepage (browse manually), SPAR via a general Wolt Budapest search, Müller catalog, GVH Árfigyelő search and delivery/terms pages. Some sites block automated checks. Confirm results, price and shipping on the destination site.</td>
+            </tr>
+          </tbody>
+        </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script>
+    (() => {
+      const leafletLoaded = typeof window.L !== 'undefined';
+      document.getElementById('map-fallback').hidden = leafletLoaded;
+      document.getElementById('bp-map').hidden = !leafletLoaded;
+    })();
+  </script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" crossorigin=""></script>
+  <script src="./app.js"></script>
+</body>
+</html>
