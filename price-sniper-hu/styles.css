@@ -732,6 +732,36 @@ html, body { overflow-x: hidden; }
 .fallback-links { margin-top: 10px; }
 .fallback-links summary { cursor: pointer; font-weight: 800; font-size: 0.8rem; color: var(--muted); min-height: 40px; display: flex; align-items: center; }
 .fallback-links .link-chips { margin-top: 6px; }
+.closest-alts {
+  margin-top: 14px;
+  padding: 12px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 12px;
+  background: #f8fafc;
+  text-align: left;
+}
+.closest-alts-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; justify-content: space-between; }
+.closest-alts-title { font-weight: 900; color: var(--navy); font-size: 0.94rem; line-height: 1.3; overflow-wrap: anywhere; }
+.closest-alts-ar { font-size: 0.78rem; color: var(--muted); font-weight: 700; }
+.closest-alts-note { margin: 8px 0 10px; font-size: 0.78rem; color: var(--muted); line-height: 1.45; overflow-wrap: anywhere; }
+.closest-alts-list { display: flex; flex-direction: column; gap: 9px; }
+.closest-alt-card {
+  display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-start;
+  border: 1px solid var(--border); border-radius: 10px; padding: 10px; background: #fff; min-width: 0;
+}
+.alt-main { flex: 1 1 230px; min-width: 0; }
+.alt-kicker {
+  display: inline-block; margin-bottom: 4px; padding: 2px 7px; border-radius: 999px;
+  border: 1px solid #fde68a; background: #fef3c7; color: #92400e;
+  font-size: 0.66rem; font-weight: 900; letter-spacing: 0.04em; text-transform: uppercase;
+  max-width: 100%; overflow-wrap: anywhere;
+}
+.alt-name { margin: 0; font-size: 0.92rem; line-height: 1.3; overflow-wrap: anywhere; }
+.alt-cat { margin-top: 3px; overflow-wrap: anywhere; }
+.alt-price-block { flex: 0 1 170px; min-width: 130px; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
+.alt-price { font-size: 1.22rem; color: var(--navy); }
+.alt-meta { font-size: 0.72rem; color: var(--muted); line-height: 1.35; overflow-wrap: anywhere; }
+.alt-actions { flex: 1 1 100%; margin-top: 2px; }
 
 @media (max-width: 760px) {
   .topbar { padding: 10px 12px 12px; }
@@ -768,6 +798,12 @@ html, body { overflow-x: hidden; }
   .rec-head { gap: 6px; }
   .rec-eyebrow { font-size: 0.74rem; }
   .rec-ar { display: block; margin-inline-start: 0; margin-top: 2px; }
+}
+@media (max-width: 520px) {
+  .closest-alts { padding: 10px; }
+  .closest-alt-card { display: block; }
+  .alt-price-block { align-items: flex-start; min-width: 0; margin-top: 8px; text-align: left; }
+  .alt-actions { margin-top: 8px; }
 }
 
 /* Mobile: fit store table without a clipped fifth column */
