@@ -1,0 +1,14 @@
+name = "price-sniper-hu-api"
+main = "src/worker.js"
+compatibility_date = "2026-12-25"
+
+# Wael: create a KV namespace in the Cloudflare dashboard and replace this placeholder ID.
+[[kv_namespaces]]
+binding = "PRICE_CACHE"
+id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+
+[triggers]
+crons = ["0 4 * * *"]
+
+[vars]
+ALLOWED_ORIGIN = "*"

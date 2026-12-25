@@ -1,0 +1,28 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Price Sniper HU",
+  "version": "0.1.0",
+  "identifier": "hu.pricesniper.app",
+  "build": {
+    "frontendDist": "../../price-sniper-hu"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Price Sniper HU — ÁrVadász",
+        "width": 430,
+        "height": 880
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "../../price-sniper-hu/icon-512.png"
+    ]
+  }
+}

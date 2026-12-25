@@ -1,0 +1,14 @@
+{
+  "name": "price-sniper-hu-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Optional temporary Cloudflare Worker price aggregator for Price Sniper HU",
+  "scripts": {
+    "test": "node --test",
+    "check": "node --check src/worker.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
