@@ -297,6 +297,11 @@
     tools: { en: 'Tools', ar: 'أدوات' },
     any: { en: 'this category', ar: 'هذه الفئة' }
   };
+  // Only map a missing variant to a genuinely related base category. Whole milk is
+  // a dairy-milk fat variant; plant milks are intentionally not mapped to dairy milk.
+  const CLOSEST_ALTERNATIVE_BASE = {
+    whole_milk: 'milk'
+  };
   // Hungarian case/possessive suffixes we tolerate after a stem (never arbitrary substring matching).
   const HU_SUFFIXES = new Set(['t', 'ot', 'et', 'at', 'ok', 'ak', 'ek', 'k', 'ban', 'ben', 'ba', 'be', 'bol', 'rol', 'tol', 'nak', 'nek', 'val', 'vel', 'sal', 'sel', 'nal', 'nel', 'kent', 'ig', 'ra', 're', 'on', 'en', 'ul', 'e', 'a', 'ai', 'ei', 'jai', 'jei', 'ja', 'je', 'jel', 'hoz', 'hez', 'ert', 'kepp', 'enek', 'anak', 'unk', 'juk', 'uk', 'ainak', 'einek', 'aink', 'eink', 'aitok', 'eitek', 'aik', 'eik', 'tal', 'tel', 'ral', 'rel', 'jal']);
   const STOP_WORDS = new Set(['a', 'an', 'the', 'of', 'for', 'some', 'az', 'egy', 'es', 'és', 'من', 'في', 'مع', 'ال']);
@@ -1013,6 +1018,104 @@
     });
     return { best: all[0] || null, localOptions, onlineOptions, topProduct: top };
   }
+  function findClosestAlternatives(plan) {
+    if (!plan || !Array.isArray(plan.groups) || !plan.groups.length) return null;
+    const knownGroups = plan.groups.filter((g) => g.entryId && g.entry);
+    const knownIds = [...new Set(knownGroups.map((g) => g.entryId))];
+    if (knownIds.length !== 1) return null;
+    const sourceEntry = knownGroups[0].entry;
+    const baseId = CLOSEST_ALTERNATIVE_BASE[sourceEntry.id] || sourceEntry.id;
+    const mapped = baseId !== sourceEntry.id;
+    const hasExtraTerms = plan.groups.length > 1 || plan.groups.some((g) => !g.entryId);
+    if (!mapped && !hasExtraTerms) return null;
+    const baseEntry = getSearchIndex().entries.find((e) => e.id === baseId);
+    if (!baseEntry) return null;
+    const baseGroup = makeEntryGroup(baseEntry, baseEntry.hu, 'hu');
+    const basePlan = {
+      query: baseEntry.hu,
+      normalized: normText(baseEntry.hu),
+      tokens: normText(baseEntry.hu).split(' ').filter(Boolean),
+      groups: [baseGroup],
+      pills: baseGroup.pills,
+      displayTerms: baseGroup.displayTerms,
+      lang: 'hu',
+      storeQuery: baseEntry.hu,
+      hasKnown: true,
+      categoryLabel: baseEntry.categoryLabel || DOMAIN_LABELS[baseEntry.domain] || null
+    };
+    let products = state.products.filter((p) => productMatchesPlan(p, basePlan));
+    // Same subtype preference as the main search: "Magic Milk" yogurt is not milk,
+    // and chicken baby food is not raw chicken.
+    if (['milk', 'chicken', 'rice'].includes(baseEntry.id)) {
+      const direct = products.filter((p) => groupMatchesTokens(baseGroup, normText(p.sub || '').split(' ').filter(Boolean)));
+      if (direct.length) products = direct;
+    }
+    const relevance = (p) => {
+      const subTokens = normText(p.sub || '').split(' ').filter(Boolean);
+      const nameTokens = normText(p.name || '').split(' ').filter(Boolean);
+      if (groupMatchesTokens(baseGroup, subTokens)) return 2;
+      if (groupMatchesTokens(baseGroup, nameTokens)) return 1;
+      return 0;
+    };
+    products.sort((a, b) => {
+      const ra = relevance(a);
+      const rb = relevance(b);
+      if (ra !== rb) return rb - ra;
+      const pa = getLowestPrice(a);
+      const pb = getLowestPrice(b);
+      if (pa !== pb) return pa - pb;
+      return getLowestUnitPrice(a) - getLowestUnitPrice(b);
+    });
+    return products.length ? { baseEntry, sourceEntry, products } : null;
+  }
+  function renderClosestAlternatives(plan, query) {
+    const data = findClosestAlternatives(plan);
+    if (!data) return '';
+    const date = state.seedMeta?.snapshotDate || '2026-12-25';
+    const visibleProducts = data.products.slice(0, 6);
+    const cards = visibleProducts.map((p) => {
+      const entries = Object.entries(getMergedPrices(p))
+        .filter(([, info]) => Number.isFinite(Number(info.price)) && Number(info.price) > 0)
+        .sort((a, b) => a[1].price - b[1].price);
+      if (!entries.length) return '';
+      const [store, info] = entries[0];
+      const unit = getUnitForPrice(p, info.price);
+      const storeCount = entries.length;
+      const priceDate = info.date || date;
+      return `<article class="closest-alt-card" data-testid="closest-alternative" data-alt-id="${escHtml(p.id)}">
+        <div class="alt-main">
+          <div class="alt-kicker">Alternative · NOT "${escHtml(query)}"</div>
+          <h3 class="alt-name">${escHtml(p.name)}</h3>
+          ${renderProductLabels(p)}
+          <div class="small-muted alt-cat">${escHtml(p.cat || '')}${p.sub ? ' · ' + escHtml(p.sub) : ''}</div>
+        </div>
+        <div class="alt-price-block">
+          <span class="small-muted">Lowest GVH snapshot shelf price</span>
+          <strong class="mono alt-price">${fmtHuf(info.price)}</strong>
+          <span class="small-muted mono">${escHtml(unit || '')}</span>
+          <span class="alt-meta">${storeCount} store${storeCount === 1 ? '' : 's'} in snapshot · cheapest: ${escHtml(store)} · ${escHtml(priceDate)}</span>
+        </div>
+        <div class="sp-actions alt-actions">
+          <button type="button" class="btn btn-sm" data-open-alt="${escHtml(p.id)}">Open this alternative</button>
+          <span class="small-muted">Real GVH snapshot item — not the requested product.</span>
+        </div>
+      </article>`;
+    }).filter(Boolean).join('');
+    if (!cards) return '';
+    const variant = data.sourceEntry.id === 'whole_milk' ? ' (whole milk / 3.5% fat)' : '';
+    const baseLabel = `${data.baseEntry.en} · ${data.baseEntry.ar} · ${data.baseEntry.hu}`;
+    const moreNote = data.products.length > visibleProducts.length
+      ? ` Showing the ${visibleProducts.length} lowest-priced matches out of ${data.products.length}.`
+      : '';
+    return `<section class="closest-alts" data-testid="closest-alternatives" aria-label="Closest available alternatives, not the exact product">
+      <div class="closest-alts-head">
+        <div class="closest-alts-title">Closest available in this snapshot — NOT the exact product</div>
+        <div class="closest-alts-ar" dir="rtl" lang="ar">الأقرب المتوفر في هذه اللقطة — ليس المنتج المطلوب</div>
+      </div>
+      <div class="closest-alts-note">The exact request "${escHtml(query)}"${escHtml(variant)} is not in the 500-product GVH snapshot. These are real same-category alternatives (${escHtml(baseLabel)}) — not "${escHtml(query)}" and not a recommendation for it. No price is shown for the exact request.${escHtml(moreNote)}</div>
+      <div class="closest-alts-list">${cards}</div>
+    </section>`;
+  }
   function renderRecommendationCard(plan, matches) {
     const card = document.getElementById('recommendation-card');
     if (!card) return;
@@ -1027,6 +1130,7 @@
       } else {
         msg = `"${query}" is not in the GVH grocery/drugstore snapshot (500 products) — no verified price found. No prices invented.`;
       }
+      const alternativesHtml = renderClosestAlternatives(plan, query);
       card.dataset.noPrice = 'true';
       card.innerHTML = `
         <div class="rec-head">
@@ -1041,8 +1145,17 @@
           <p>${escHtml(msg)}</p>
           ${/[\u0600-\u06FF]/.test(query) ? `<p dir="rtl" lang="ar" class="rec-ar-note">لا يوجد سعر موثّق لـ "${escHtml(query)}" — لم يتم اختراع أي سعر.</p>` : ''}
           <p class="small-muted">GVH snapshot date: ${escHtml(state.seedMeta?.snapshotDate || '2026-12-25')} · 500 grocery/drugstore products. No link-only result cards are shown.</p>
+          ${alternativesHtml}
           ${renderFallbackStoreLinks(query, plan)}
         </div>`;
+      card.querySelectorAll('[data-open-alt]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const prod = state.products.find((p) => p.id === btn.dataset.openAlt);
+          if (!prod) return;
+          openProductDetail(prod, `GVH Árfigyelő · ${state.seedMeta?.snapshotDate || '2026-12-25'}`);
+          document.getElementById('product-detail-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+      });
       return;
     }
     card.dataset.noPrice = 'false';
